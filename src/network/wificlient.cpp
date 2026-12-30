@@ -22,7 +22,7 @@ void connectToWiFi() {
     delay(5000);
   }
   if (WiFi.status() == WL_CONNECTED) {
-    logInfo((String)"WiFi connected. IP address: " + WiFi.localIP());
+    logInfo((String)"WiFi connected. IP address: " + WiFi.localIP().toString());
   } else {
     logWarn("Failed to connect to WiFi: " + WiFi.status());
   }

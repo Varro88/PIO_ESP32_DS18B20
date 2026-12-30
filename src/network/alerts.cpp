@@ -192,7 +192,7 @@ AlertStatus getSimpleAlerts() {
     return {-1, Status::WIFI_FAILED};
   }
 
-  HttpResponse response = sendGetRequest(String(ALERTS_STATUS), {});
+  HttpResponse response = sendGetRequest(String(ALERTS_STATUS), {}, {});
   logInfo((String)"Simple alerts HTTP code: " + response.statusCode);
 
   if (response.statusCode == -1) {
@@ -235,7 +235,7 @@ AlertReason getAlertReason() {
     return {-1, false, false, "WIFI_FAILED"};
   }
 
-  HttpResponse response = sendGetRequest(String(ALERTS_REASON), {});
+  HttpResponse response = sendGetRequest(String(ALERTS_REASON), {}, {});
   logInfo((String)"Alerts reason code: " + response.statusCode);
   logInfo((String)"Alerts reason body: " + response.responseBody);
 

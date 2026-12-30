@@ -37,8 +37,10 @@ const float kPaToMmHg = 1.33322;
 const int GET_ALERTS_DELAY_MS = 10 * 1000;
 const int SEND_TO_SERVER_PERIOD_MS = 5 * 60 * 1000;
 const int TOO_MANY_REQUESTS_PAUSE_MS = 2 * 60 * 1000;
+const int STATUS_UPDATE_PERIOD_MS = 10 * 60 * 1000;
 const int LCD_ROW_LENGTH = 20;
-unsigned long lastSendMs = 0;
+unsigned long lastSendMeasuringsMs = 0;
+unsigned long lastSendStatusMs = 0;
 unsigned long lastGetAlertsMs = 0;
 const String LCD_DEGREES = "\xDF";
 const String DATETIME_FORMAT = "%A, %B %d %Y %H:%M:%S";
@@ -102,6 +104,11 @@ uint8_t temprature_sens_read();
 void setup() {
   Serial.begin(115200);
 
+  Serial.printf("Arduino-ESP32 %d.%d.%d\n",
+                ESP_ARDUINO_VERSION_MAJOR,
+                ESP_ARDUINO_VERSION_MINOR,
+                ESP_ARDUINO_VERSION_PATCH);
+
   //LCD
   lcd.init();
   lcd.backlight();
@@ -161,7 +168,7 @@ void loop() {
 
   logInfo((String)SHORT_DIAGNOSTIC + "; esp32 T=" + (temprature_sens_read() - 32) / 1.8);
 
-  if(lastSendMs == 0 ||millis() >= lastSendMs + SEND_TO_SERVER_PERIOD_MS) {
+  if(lastSendMeasuringsMs == 0 ||millis() >= lastSendMeasuringsMs + SEND_TO_SERVER_PERIOD_MS) {
     DynamicJsonDocument jsonData(128);
     jsonData["tempIn"] = innerTemperature;
     jsonData["tempOut"] = outerTemperature;
@@ -169,7 +176,12 @@ void loop() {
     jsonData["pressure"] = bme280[2];
     jsonData["co2"] = co2Concentration;
     sendMeteoData(jsonData);
-    lastSendMs = millis();
+    lastSendMeasuringsMs = millis();
+  }
+
+  if(lastSendStatusMs == 0 || millis() >= lastSendStatusMs + STATUS_UPDATE_PERIOD_MS ) {
+    sendStatus();
+    lastSendStatusMs = millis();
   }
 
   //processSimpleAlert();

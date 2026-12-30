@@ -4,3 +4,4 @@
 #include <HTTPClient.h>
 
 void sendMeteoData(DynamicJsonDocument jsonData);
+void sendStatus();

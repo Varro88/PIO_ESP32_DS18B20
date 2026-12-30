@@ -25,3 +25,17 @@ void sendMeteoData(DynamicJsonDocument jsonData) {
     logWarn((String)"Not connected to WiFi. Status is: " + WiFi.status());
   }
 }
+
+void sendStatus() {
+    if (!connectIfNotConnected()) {
+    logError((String)"Wi-Fi connection failed. Status is: " + WiFi.status());
+  }
+
+  if (WiFi.status() == WL_CONNECTED) {
+    std::map<String, String> params;
+    params["source"] = "ESP32_measure";
+    sendGetRequest(STATUS__COLLECTOR_URL, {}, params);
+  } else {
+    logWarn((String)"Not connected to WiFi. Status is: " + WiFi.status());
+  }
+}
