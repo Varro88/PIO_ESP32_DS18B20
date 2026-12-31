@@ -7,7 +7,9 @@
 
 #include "network/alerts.h"
 #include "network/wificlient.h"
+#include "network/webclient.h"
 #include "time.h"
+#include "secrets.h"
 
 String getResetReason(RESET_REASON reason);
 void processAlert();
@@ -20,11 +22,16 @@ void printDiagnostic(int rowIndex);
 void printAndShow(int row, String text);
 void switchNetworkIndicator(boolean isShown);
 String getTimeString();
+void sendStatus();
 
 const int MAIN_LOOP_DELAY_MS = 10 * 1000;
 const int TOO_MANY_REQUESTS_PAUSE_MS = 2 * 60 * 1000;
+const int STATUS_UPDATE_PERIOD_MS = 10 * 60 * 1000;
+
 const int LCD_ROW_LENGTH = 20;
 unsigned long lastGetAlertsMillis = millis() - MAIN_LOOP_DELAY_MS;
+unsigned long lastSendStatusMs = 0;
+
 const String DATETIME_FORMAT = "%A, %B %d %Y %H:%M:%S";
 const char *TIME_FORMAT = "%H:%M";
 
@@ -104,9 +111,26 @@ void loop() {
   Serial.println(SHORT_DIAGNOSTIC + "; esp32 T=" + (temprature_sens_read() - 32) / 1.8);
 
   processAlert();
+  if(lastSendStatusMs == 0 || millis() >= lastSendStatusMs + STATUS_UPDATE_PERIOD_MS ) {
+    sendStatus();
+    lastSendStatusMs = millis();
+  }
 
   Serial.println("=====");
   delay(MAIN_LOOP_DELAY_MS);
+}
+
+void sendStatus() {
+    if (!connectIfNotConnected()) {
+  }
+
+  if (WiFi.status() == WL_CONNECTED) {
+    std::map<String, String> params;
+    params["source"] = "ESP32_display";
+    sendGetRequest(STATUS_COLLECTOR_URL, {}, params);
+  } else {
+    Serial.println((String)"Not connected to WiFi. Status is: " + WiFi.status());
+  }
 }
 
 void processDaylight() {

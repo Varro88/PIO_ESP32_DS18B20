@@ -21,7 +21,7 @@ Status getAlertsV2() {
   std::map<String, String> headers = {{"Host", "api.alerts.in.ua"},
                                       {"Authorization", bearerToken}};
 
-  HttpResponse response = sendGetRequest(String(ALERTS_ACTIVE_URL), headers);
+  HttpResponse response = sendGetRequest(String(ALERTS_ACTIVE_URL), headers, {});
   Serial.print("Alerts v2 HTTP code: ");
   Serial.println(response.statusCode);
 
@@ -95,7 +95,7 @@ Status getSimpleAlerts() {
     return WIFI_FAILED;
   }
 
-  HttpResponse response = sendGetRequest(String(ALERTS_CUSTOM), {});
+  HttpResponse response = sendGetRequest(String(ALERTS_STATUS), {}, {});
   Serial.print("Simple alerts HTTP code: ");
   Serial.println(response.statusCode);
 

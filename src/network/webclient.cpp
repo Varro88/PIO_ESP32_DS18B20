@@ -1,39 +1,231 @@
 #include "network/webclient.h"
 #include <ArduinoJson.h>
+#include  "certs.h"
 
-HttpResponse sendGetRequest(const String& url,
-                            const std::map<String, String>& headers) {
-  HTTPClient http;
-  http.begin(url);
+#include <WiFiClientSecure.h>
+#include <HTTPClient.h>
 
-  for (const auto& header : headers) {
-    http.addHeader(header.first, header.second);
-  }
+#include <WiFi.h>
+#include <WiFiClientSecure.h>
+#include <HTTPClient.h>
+#include <map>
 
-  int httpResponseCode = http.GET();
-  String responseBody = "";
+HTTPClient http;
+const int CONNECT_TIMEOUT = 3000;
+const int TIMEOUT = 7000;
 
-  if (httpResponseCode > 0) {
-    responseBody = http.getString();
-  }
+HttpResponse sendGetRequest(
+    const String& url,
+    const std::map<String, String>& headers,
+    const std::map<String, String>& params
+) {
+    static unsigned long requestId = 0;
+    const unsigned long id = ++requestId;
+    const unsigned long requestStart = millis();
 
-  http.end();
-  return {httpResponseCode, responseBody};
+    const String requestUrl = buildUrl(url, params);
+
+    Serial.println((String)"\n========== HTTP GET #" + id + " START ==========");
+    Serial.println((String)"[HTTP] URL: " + requestUrl);
+    Serial.println((String)"[HTTP] WiFi status: " + WiFi.status());
+    Serial.println((String)"[HTTP] RSSI: " + WiFi.RSSI() + " dBm");
+    Serial.println((String)"[HTTP] Free heap: " + ESP.getFreeHeap());
+
+    WiFiClient plainClient;
+    WiFiClientSecure secureClient;
+
+    bool beginOk = false;
+
+    if (requestUrl.startsWith("https://")) {
+        //Client.setInsecure(); // Diagnostic only; use CA certificate in production.
+        secureClient.setCACert(ROOT_CA_CERT);
+        beginOk = http.begin(secureClient, requestUrl);
+    } else if (requestUrl.startsWith("http://")) {
+        beginOk = http.begin(plainClient, requestUrl);
+    } else {
+        Serial.println((String)"[HTTP] #" + id + " Unsupported URL scheme");
+        return {-1, ""};
+    }
+
+    if (!beginOk) {
+        Serial.println((String)"[HTTP] #" + id + " begin() FAILED");
+        return {-1, ""};
+    }
+
+    http.setConnectTimeout(CONNECT_TIMEOUT);
+    http.setTimeout(TIMEOUT);
+    http.setReuse(false);
+    http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
+
+    for (const auto& header : headers) {
+        http.addHeader(header.first, header.second);
+    }
+
+    const unsigned long getStart = millis();
+    const int httpResponseCode = http.GET();
+    const unsigned long getElapsed = millis() - getStart;
+
+    Serial.println((String)"[HTTP] #" + id + " GET -> " + httpResponseCode + " in " + getElapsed + " ms");
+
+    String responseBody;
+
+    if (httpResponseCode > 0) {
+        responseBody = http.getString();
+        Serial.println((String)"[HTTP] #" + id + " body length: " + responseBody.length());
+    } else {
+        Serial.println((String)"[HTTP] #" + id + " Error: " + http.errorToString(httpResponseCode));
+        Serial.println((String)"[HTTP] #" + id + " RSSI: " + WiFi.RSSI() + " dBm");
+        Serial.println((String)"[HTTP] #" + id + " WiFi status: " + WiFi.status());
+        Serial.println((String)"[HTTP] #" + id + " Free heap: " + ESP.getFreeHeap());
+    }
+
+    http.end();
+
+    Serial.println((String)"[HTTP] #" + id + " Total elapsed: " + (millis() - requestStart) + " ms");
+    Serial.println((String)"========== HTTP GET #" + id + " END ==========");
+
+    return {httpResponseCode, responseBody};
+}
+
+HttpResponse sendPostRequest(
+    const String& url,
+    const std::map<String, String>& headers,
+    const String& body
+) {
+    static unsigned long requestId = 0;
+    const unsigned long id = ++requestId;
+    const unsigned long requestStart = millis();
+
+    Serial.println((String)"\n========== HTTP POST #" + id + " START ==========");
+    Serial.println((String)"[HTTP] URL: " + url);
+    Serial.println((String)"[HTTP] Body length: " + body.length());
+    Serial.println((String)"[HTTP] WiFi status: " + WiFi.status());
+    Serial.println((String)"[HTTP] RSSI: " + WiFi.RSSI() + " dBm");
+    Serial.println((String)"[HTTP] Free heap: " + ESP.getFreeHeap());
+
+    WiFiClient plainClient;
+    WiFiClientSecure secureClient;
+
+    bool beginOk = false;
+
+    if (url.startsWith("https://")) {
+        //secureClient.setInsecure(); // Diagnostic only; configure CA certificate in production.
+        secureClient.setCACert(ROOT_CA_CERT);
+        beginOk = http.begin(secureClient, url);
+    } else if (url.startsWith("http://")) {
+        beginOk = http.begin(plainClient, url);
+    } else {
+        Serial.println((String)"[HTTP] #" + id + " Unsupported URL scheme");
+        return {-1, ""};
+    }
+
+    if (!beginOk) {
+        Serial.println((String)"[HTTP] #" + id + " begin() FAILED");
+        return {-1, "Invalid URL"};
+    }
+
+    http.setConnectTimeout(CONNECT_TIMEOUT);
+    http.setTimeout(TIMEOUT);
+    http.setReuse(false);
+    http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
+
+    for (const auto& header : headers) {
+        http.addHeader(header.first, header.second);
+    }
+
+    const unsigned long postStart = millis();
+    const int httpResponseCode = http.POST(body);
+    const unsigned long postElapsed = millis() - postStart;
+
+    Serial.println((String)"[HTTP] #" + id + " POST -> " + httpResponseCode + " in " + postElapsed + " ms");
+
+    String responseBody;
+
+    if (httpResponseCode > 0) {
+        responseBody = http.getString();
+        Serial.println((String)"[HTTP] #" + id + " Response body length: " + responseBody.length());
+        Serial.println((String)"[HTTP] #" + id + " Response: " + responseBody);
+    } else {
+        Serial.println((String)"[HTTP] #" + id + " Error: " + http.errorToString(httpResponseCode));
+        Serial.println((String)"[HTTP] #" + id + " RSSI: " + WiFi.RSSI() + " dBm");
+        Serial.println((String)"[HTTP] #" + id + " WiFi status: " + WiFi.status());
+        Serial.println((String)"[HTTP] #" + id + " Free heap: " + ESP.getFreeHeap());
+    }
+
+    http.end();
+
+    Serial.println((String)"[HTTP] #" + id + " Total elapsed: " + (millis() - requestStart) + " ms");
+    Serial.println((String)"========== HTTP POST #" + id + " END ==========");
+
+    return {httpResponseCode, responseBody};
 }
 
 bool stringToJson(DynamicJsonDocument& targetDoc, const String& sourceStr) {
   DeserializationError error = deserializeJson(targetDoc, sourceStr);
     
   if (error) {
-      Serial.print("Failed to parse JSON: ");
-      Serial.println(error.c_str());
+      Serial.println((String)"Failed to parse JSON: " + error.c_str());
       return false;
   }
-
-  /*JsonObject obj = targetDoc.as<JsonObject>();
-  Serial.println("Top-level keys in JSON:");
-  for (JsonPair kv : obj) {
-      Serial.println(kv.key().c_str());
-  } */
+  
   return true;
+}
+
+String buildUrl(const String& url, const std::map<String, String>& params) {
+    if (params.empty()) {
+        return url;
+    }
+
+    String result = url;
+
+    // Determine separator:
+    // '?' if URL has no query
+    // '&' if URL already has query parameters
+    // No separator if URL ends with '?' or '&'
+    if (!result.endsWith("?") && !result.endsWith("&")) {
+        result += (result.indexOf('?') >= 0) ? "&" : "?";
+    }
+
+    bool first = true;
+
+    for (const auto& param : params) {
+        if (!first) {
+            result += "&";
+        }
+
+        result += urlEncode(param.first);
+        result += "=";
+        result += urlEncode(param.second);
+
+        first = false;
+    }
+
+    return result;
+}
+
+String urlEncode(const String& value) {
+    static const char hex[] = "0123456789ABCDEF";
+
+    String encoded;
+    encoded.reserve(value.length() * 3);
+
+    for (size_t i = 0; i < value.length(); i++) {
+        uint8_t c = static_cast<uint8_t>(value[i]);
+
+        // RFC 3986 unreserved characters
+        if (
+            (c >= 'A' && c <= 'Z') ||
+            (c >= 'a' && c <= 'z') ||
+            (c >= '0' && c <= '9') ||
+            c == '-' || c == '_' || c == '.' || c == '~'
+        ) {
+            encoded += static_cast<char>(c);
+        } else {
+            encoded += '%';
+            encoded += hex[c >> 4];
+            encoded += hex[c & 0x0F];
+        }
+    }
+
+    return encoded;
 }
