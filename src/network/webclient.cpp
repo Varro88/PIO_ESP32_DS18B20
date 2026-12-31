@@ -1,6 +1,7 @@
 #include "network/webclient.h"
 #include <ArduinoJson.h>
 #include "../logger.h"
+#include  "certs.h"
 
 #include <WiFiClientSecure.h>
 #include <HTTPClient.h>
@@ -57,7 +58,8 @@ HttpResponse sendGetRequest(
     bool beginOk = false;
 
     if (requestUrl.startsWith("https://")) {
-        //secureClient.setInsecure(); // Diagnostic only; use CA certificate in production.
+        //Client.setInsecure(); // Diagnostic only; use CA certificate in production.
+        secureClient.setCACert(ROOT_CA_CERT);
         beginOk = http.begin(secureClient, requestUrl);
     } else if (requestUrl.startsWith("http://")) {
         beginOk = http.begin(plainClient, requestUrl);
@@ -106,30 +108,76 @@ HttpResponse sendGetRequest(
     return {httpResponseCode, responseBody};
 }
 
-HttpResponse sendPostRequest(const String& url, const std::map<String, String>& headers, const String& body) {
-    if (!http.begin(url)) {
-        logInfo("POST failed: invalid URL: " + url);
+HttpResponse sendPostRequest(
+    const String& url,
+    const std::map<String, String>& headers,
+    const String& body
+) {
+    static unsigned long requestId = 0;
+    const unsigned long id = ++requestId;
+    const unsigned long requestStart = millis();
+
+    logDebug((String)"\n========== HTTP POST #" + id + " START ==========");
+    logDebug((String)"[HTTP] URL: " + url);
+    logDebug((String)"[HTTP] Body length: " + body.length());
+    logDebug((String)"[HTTP] WiFi status: " + WiFi.status());
+    logDebug((String)"[HTTP] RSSI: " + WiFi.RSSI() + " dBm");
+    logDebug((String)"[HTTP] Free heap: " + ESP.getFreeHeap());
+
+    WiFiClient plainClient;
+    WiFiClientSecure secureClient;
+
+    bool beginOk = false;
+
+    if (url.startsWith("https://")) {
+        //secureClient.setInsecure(); // Diagnostic only; configure CA certificate in production.
+        secureClient.setCACert(ROOT_CA_CERT);
+        beginOk = http.begin(secureClient, url);
+    } else if (url.startsWith("http://")) {
+        beginOk = http.begin(plainClient, url);
+    } else {
+        logDebug((String)"[HTTP] #" + id + " Unsupported URL scheme");
+        return {-1, ""};
+    }
+
+    if (!beginOk) {
+        logDebug((String)"[HTTP] #" + id + " begin() FAILED");
         return {-1, "Invalid URL"};
     }
-    http.setTimeout(CONNECT_TIMEOUT);
-    http.setConnectTimeout(TIMEOUT);
+
+    http.setConnectTimeout(CONNECT_TIMEOUT);
+    http.setTimeout(TIMEOUT);
+    http.setReuse(false);
+    http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
 
     for (const auto& header : headers) {
         http.addHeader(header.first, header.second);
     }
 
-    int httpResponseCode = http.POST(body);
+    const unsigned long postStart = millis();
+    const int httpResponseCode = http.POST(body);
+    const unsigned long postElapsed = millis() - postStart;
+
+    logDebug((String)"[HTTP] #" + id + " POST -> " + httpResponseCode + " in " + postElapsed + " ms");
+
     String responseBody;
 
     if (httpResponseCode > 0) {
         responseBody = http.getString();
-        logInfo("POST response code: " + String(httpResponseCode));
-        logInfo("POST response body: " + responseBody);
+        logDebug((String)"[HTTP] #" + id + " Response body length: " + responseBody.length());
+        logDebug((String)"[HTTP] #" + id + " Response: " + responseBody);
     } else {
-        logInfo("POST request failed, error: " + http.errorToString(httpResponseCode));
+        logDebug((String)"[HTTP] #" + id + " Error: " + http.errorToString(httpResponseCode));
+        logDebug((String)"[HTTP] #" + id + " RSSI: " + WiFi.RSSI() + " dBm");
+        logDebug((String)"[HTTP] #" + id + " WiFi status: " + WiFi.status());
+        logDebug((String)"[HTTP] #" + id + " Free heap: " + ESP.getFreeHeap());
     }
 
     http.end();
+
+    logDebug((String)"[HTTP] #" + id + " Total elapsed: " + (millis() - requestStart) + " ms");
+    logDebug((String)"========== HTTP POST #" + id + " END ==========");
+
     return {httpResponseCode, responseBody};
 }
 
